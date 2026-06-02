@@ -1,0 +1,1350 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mitmatch - vielbunt e.V.</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --magenta: #E6175F;
+            --text-dark: #363738;
+            --bg-light: #F5F5F5;
+            --yellow: #FFCB03;
+            --green: #41B73D;
+            --blue: #13A3DC;
+            --purple: #6546B4;
+            --card-shadow: 0 8px 32px rgba(0,0,0,0.18);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation; /* sonst zoomt safari beim doppeltippen */
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-light);
+            color: var(--text-dark);
+            height: 100vh;   /* fallback fuer aeltere browser */
+            height: 100dvh;  /* damit die browserleiste auf dem iphone nicht reinpfuscht */
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #app {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 420px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* der ladespinner */
+        #loading {
+            position: absolute;
+            inset: 0;
+            background: white;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 5px solid rgba(230, 23, 95, 0.1);
+            border-top-color: var(--magenta);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Toast */
+        #toast {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-80px);
+            background: var(--green);
+            color: white;
+            padding: 10px 24px;
+            border-radius: 30px;
+            font-weight: 700;
+            font-size: 0.95rem;
+            z-index: 500;
+            transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s;
+            opacity: 0;
+            white-space: nowrap;
+            pointer-events: none;
+        }
+
+        #toast.show {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+        }
+
+        /* der kartenstapel */
+        #card-stack {
+            position: relative;
+            flex-grow: 1;
+            width: 100%;
+            padding: 20px;
+            perspective: 1000px;
+        }
+
+        .card {
+            position: absolute;
+            inset: 20px;
+            background: white;
+            border-radius: 16px;
+            box-shadow: var(--card-shadow);
+            cursor: grab;
+            user-select: none;
+            touch-action: none;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transition: transform 0.3s ease, opacity 0.3s ease;
+        }
+
+        .card:active { cursor: grabbing; }
+
+        .card-image-wrap {
+            position: relative;
+            height: 60%;
+            width: 100%;
+        }
+
+        .card-image {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-top-left-radius: 16px;
+            border-top-right-radius: 16px;
+        }
+
+        .logo-overlay {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            width: 80px;
+            display: block;
+            text-decoration: none;
+            z-index: 10;
+        }
+
+        .card-info {
+            padding: 20px;
+            height: 40%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .card-title {
+            color: var(--magenta);
+            font-size: 1.4rem;
+            font-weight: 900;
+            margin-bottom: 8px;
+            line-height: 1.2;
+        }
+
+        .card-desc {
+            font-size: 0.95rem;
+            color: var(--text-dark);
+            overflow: hidden;
+            display: -webkit-box;
+            -webkit-line-clamp: 3;
+            line-clamp: 3;
+            -webkit-box-orient: vertical;
+            line-height: 1.4;
+        }
+
+        .badge {
+            display: inline-block;
+            background: var(--magenta);
+            color: white;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            align-self: flex-start;
+            margin-top: 10px;
+        }
+
+        /* Swipe Labels */
+        .swipe-label {
+            position: absolute;
+            top: 40px;
+            padding: 10px 20px;
+            border: 4px solid;
+            border-radius: 8px;
+            font-size: 2rem;
+            font-weight: 900;
+            text-transform: uppercase;
+            opacity: 0;
+            z-index: 20;
+            pointer-events: none;
+        }
+
+        .label-like { right: 20px; border-color: var(--green); color: var(--green); transform: rotate(-10deg); }
+        .label-nope { left: 20px; border-color: #ff4444; color: #ff4444; transform: rotate(10deg); }
+
+        /* CTA Bar */
+        #cta-bar {
+            display: none;
+            background: var(--green);
+            color: white;
+            padding: 13px 20px;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            border: none;
+            width: 100%;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.92rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        #cta-bar.visible { display: flex; }
+        #cta-bar:active { background: #369e33; }
+
+        .cta-count {
+            background: white;
+            color: var(--green);
+            border-radius: 50%;
+            width: 28px;
+            height: 28px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.85rem;
+            font-weight: 900;
+            flex-shrink: 0;
+        }
+
+        .cta-label {
+            flex-grow: 1;
+            text-align: left;
+        }
+
+        /* Buttons */
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            padding: 15px 20px 30px;
+        }
+
+        .btn-round {
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            border: none;
+            background: white;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 24px;
+            transition: transform 0.1s;
+        }
+
+        .btn-round:active { transform: scale(0.9); }
+        .btn-nope { color: #ff4444; }
+        .btn-like { color: var(--green); }
+
+        /* die detailansicht */
+        #detail-view {
+            position: absolute;
+            inset: 0;
+            background: white;
+            z-index: 200;
+            transform: translateY(100%);
+            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            display: flex;
+            flex-direction: column;
+        }
+
+        #detail-view.open { transform: translateY(0); }
+
+        .detail-header {
+            position: relative;
+            height: 40vh;
+            flex-shrink: 0;
+        }
+
+        .detail-close {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 40px;
+            height: 40px;
+            background: rgba(0,0,0,0.5);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            font-size: 20px;
+            cursor: pointer;
+            z-index: 10;
+        }
+
+        .detail-content {
+            padding: 25px 30px 30px;
+            overflow-y: auto;
+            flex-grow: 1;
+        }
+
+        .detail-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            background: var(--magenta);
+            color: white;
+            border: none;
+            padding: 18px;
+            border-radius: 12px;
+            font-weight: 700;
+            font-size: 1.1rem;
+            width: 100%;
+            margin-top: 20px;
+            cursor: pointer;
+            font-family: 'Inter', sans-serif;
+            transition: opacity 0.2s;
+        }
+
+        .detail-btn:active { opacity: 0.85; }
+
+        .detail-btn.liked {
+            background: var(--green);
+        }
+
+        /* das kontaktformular */
+        #contact-form {
+            position: absolute;
+            inset: 0;
+            background: white;
+            z-index: 350;
+            transform: translateY(100%);
+            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            display: flex;
+            flex-direction: column;
+        }
+
+        #contact-form.open { transform: translateY(0); }
+
+        .form-header {
+            padding: 18px 20px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            border-bottom: 1px solid #eee;
+            flex-shrink: 0;
+        }
+
+        .form-header h2 {
+            color: var(--magenta);
+            font-size: 1.2rem;
+            font-weight: 900;
+        }
+
+        .form-close-btn {
+            width: 36px;
+            height: 36px;
+            background: #f0f0f0;
+            color: var(--text-dark);
+            border: none;
+            border-radius: 50%;
+            font-size: 16px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .form-scroll {
+            padding: 20px;
+            overflow-y: auto;
+            flex-grow: 1;
+        }
+
+        .liked-tasks-intro {
+            font-size: 0.83rem;
+            color: #888;
+            margin-bottom: 10px;
+        }
+
+        .form-bridge-text {
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: var(--magenta);
+            margin-bottom: 20px;
+        }
+
+        #liked-tasks-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 22px;
+        }
+
+        .task-chip {
+            background: #f0f0f0;
+            color: var(--text-dark);
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 0.82rem;
+            font-weight: 700;
+        }
+
+        .form-divider {
+            height: 1px;
+            background: #eee;
+            margin-bottom: 20px;
+        }
+
+        .field-wrap {
+            margin-bottom: 15px;
+        }
+
+        .field-wrap label {
+            display: block;
+            font-size: 0.83rem;
+            font-weight: 700;
+            color: var(--text-dark);
+            margin-bottom: 6px;
+        }
+
+        .field-wrap input {
+            width: 100%;
+            padding: 13px 14px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-family: 'Inter', sans-serif;
+            color: var(--text-dark);
+            outline: none;
+            transition: border-color 0.2s;
+            -webkit-appearance: none;
+        }
+
+        .field-wrap input:focus {
+            border-color: var(--magenta);
+        }
+
+        .gdpr-box {
+            display: flex;
+            gap: 12px;
+            align-items: flex-start;
+            background: #f9f9f9;
+            border-radius: 10px;
+            padding: 14px;
+            margin-top: 16px;
+            margin-bottom: 16px;
+        }
+
+        .gdpr-box input[type="checkbox"] {
+            width: 20px;
+            height: 20px;
+            min-width: 20px;
+            margin-top: 1px;
+            accent-color: var(--magenta);
+            cursor: pointer;
+        }
+
+        .gdpr-box label {
+            font-size: 0.76rem;
+            line-height: 1.55;
+            color: #555;
+            cursor: pointer;
+        }
+
+        .gdpr-box a {
+            color: var(--magenta);
+            font-weight: 700;
+            text-decoration: none;
+        }
+
+        #form-error-msg {
+            font-size: 0.87rem;
+            color: #cc0000;
+            background: #fff0f0;
+            border-radius: 8px;
+            padding: 10px 14px;
+            margin-bottom: 14px;
+            display: none;
+        }
+
+        #btn-form-submit {
+            width: 100%;
+            padding: 16px;
+            background: var(--magenta);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 1rem;
+            font-weight: 700;
+            font-family: 'Inter', sans-serif;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+
+        #btn-form-submit:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+
+        /* der erfolgszustand vom formular */
+        #form-success {
+            display: none;
+            flex-grow: 1;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 30px;
+        }
+
+        #form-success.visible { display: flex; }
+
+        .success-icon-big {
+            font-size: 4rem;
+            margin-bottom: 20px;
+        }
+
+        #form-success h3 {
+            color: var(--green);
+            font-size: 1.5rem;
+            font-weight: 900;
+            margin-bottom: 14px;
+        }
+
+        #form-success p {
+            color: #666;
+            line-height: 1.6;
+            margin-bottom: 28px;
+            font-size: 0.95rem;
+        }
+
+        .btn-success-back {
+            background: var(--magenta);
+            color: white;
+            border: none;
+            padding: 14px 36px;
+            border-radius: 30px;
+            font-weight: 700;
+            font-size: 0.95rem;
+            font-family: 'Inter', sans-serif;
+            cursor: pointer;
+        }
+
+        /* overlays, sprich der endscreen */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: var(--magenta);
+            z-index: 300;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 40px;
+            text-align: center;
+            color: white;
+        }
+
+        #end-screen.visible { display: flex; }
+
+        .overlay h1 { font-size: 2.2rem; font-weight: 900; margin-bottom: 15px; line-height: 1.2; }
+        .overlay p { font-size: 1rem; margin-bottom: 25px; line-height: 1.5; }
+        .overlay a { color: white; font-weight: 700; }
+
+        .btn-white {
+            background: white;
+            color: var(--magenta);
+            border: none;
+            padding: 15px 40px;
+            border-radius: 30px;
+            font-weight: 900;
+            cursor: pointer;
+            font-size: 1rem;
+            font-family: 'Inter', sans-serif;
+            width: 100%;
+            max-width: 280px;
+        }
+
+        .btn-white-outline {
+            background: transparent;
+            color: white;
+            border: 2px solid rgba(255,255,255,0.6);
+            padding: 12px 36px;
+            border-radius: 30px;
+            font-weight: 700;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-family: 'Inter', sans-serif;
+            margin-top: 12px;
+            width: 100%;
+            max-width: 280px;
+        }
+
+        .logo-end {
+            width: 200px;
+            margin-bottom: 30px;
+        }
+
+        .error-msg {
+            color: #ff4444;
+            padding: 20px;
+            text-align: center;
+        }
+
+        /* das intro beim allerersten mal, der status liegt im localStorage */
+        #intro-screen {
+            position: absolute;
+            inset: 0;
+            background: var(--magenta);
+            z-index: 400;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 36px 32px;
+            text-align: center;
+            color: white;
+            overflow-y: auto;
+        }
+
+        #intro-screen.visible { display: flex; }
+
+        .intro-logo {
+            width: 150px;
+            margin-bottom: 22px;
+            flex-shrink: 0;
+        }
+
+        #intro-screen h1 {
+            font-size: 1.9rem;
+            font-weight: 900;
+            margin-bottom: 8px;
+            line-height: 1.15;
+        }
+
+        .intro-sub {
+            font-size: 1rem;
+            opacity: 0.9;
+            margin-bottom: 28px;
+            line-height: 1.5;
+        }
+
+        .intro-steps {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            width: 100%;
+            max-width: 330px;
+            margin-bottom: 30px;
+        }
+
+        .intro-step {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            text-align: left;
+        }
+
+        .intro-icon {
+            width: 46px;
+            height: 46px;
+            min-width: 46px;
+            border-radius: 50%;
+            background: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.4rem;
+            font-weight: 900;
+        }
+
+        .intro-icon.like  { color: var(--green); }
+        .intro-icon.nope  { color: #ff4444; }
+        .intro-icon.info  { color: var(--blue); }
+        .intro-icon.match { color: var(--magenta); }
+
+        .intro-step p {
+            font-size: 0.92rem;
+            line-height: 1.4;
+            margin: 0;
+        }
+        .intro-step p b { font-weight: 900; }
+
+        /* der home button, nur auf dem handy sichtbar */
+        #home-btn {
+            position: absolute;
+            top: 35px;
+            right: 35px;
+            z-index: 150;
+            width: 38px;
+            height: 38px;
+            background: white;
+            border-radius: 50%;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-decoration: none;
+            color: var(--text-dark);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        #home-btn:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.2); }
+        #home-btn:active { transform: scale(0.9); }
+
+        /* der zurueck link fuer desktop, nur bei breiten bildschirmen */
+        #desktop-back {
+            display: none;
+            position: fixed;
+            top: 24px;
+            left: 30px;
+            z-index: 999;
+            align-items: center;
+            gap: 7px;
+            color: var(--text-dark);
+            text-decoration: none;
+            font-weight: 700;
+            font-size: 0.88rem;
+            opacity: 0.55;
+            transition: opacity 0.2s;
+        }
+        #desktop-back:hover { opacity: 1; }
+
+        @media (min-width: 500px) {
+            #desktop-back { display: flex; }
+            #home-btn { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- der zurueck link oben links, taucht nur auf wenn das fenster breit genug ist -->
+    <a href="https://www.vielbunt.org" id="desktop-back">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
+        Zurück zu vielbunt.org
+    </a>
+
+    <div id="app">
+
+        <!-- home button mit dem haeuschen icon oben rechts -->
+        <a href="https://www.vielbunt.org" id="home-btn" title="Zurück zu vielbunt.org">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+        </a>
+
+        <!-- das intro, kommt nur beim ersten besuch, status liegt im localStorage -->
+        <div id="intro-screen">
+            <div class="intro-logo" id="intro-logo"></div>
+            <h1>Willkommen bei Mitmatch!</h1>
+            <p class="intro-sub">Finde dein passendes Ehrenamt bei vielbunt. Ganz einfach per Swipe.</p>
+            <div class="intro-steps">
+                <div class="intro-step">
+                    <div class="intro-icon like">♥</div>
+                    <p>Nach <b>rechts wischen</b>: die Aufgabe interessiert dich.</p>
+                </div>
+                <div class="intro-step">
+                    <div class="intro-icon nope">✕</div>
+                    <p>Nach <b>links wischen</b>: eher nichts für dich.</p>
+                </div>
+                <div class="intro-step">
+                    <div class="intro-icon info">↑</div>
+                    <p><b>Tippen</b> oder <b>nach oben wischen</b>: zeigt alle Details.</p>
+                </div>
+                <div class="intro-step">
+                    <div class="intro-icon match">→</div>
+                    <p>Gefällt dir was? <b>Bestätige dein Interesse</b> und wir melden uns bei dir.</p>
+                </div>
+            </div>
+            <button class="btn-white" id="intro-start">Los geht's!</button>
+        </div>
+
+        <!-- ladeanzeige -->
+        <div id="loading">
+            <div class="spinner"></div>
+            <p>Lade Aufgaben...</p>
+        </div>
+
+        <!-- die kleine gemerkt meldung -->
+        <div id="toast">♥ Gemerkt!</div>
+
+        <!-- hier landen die karten -->
+        <div id="card-stack"></div>
+
+        <!-- die leiste kommt sobald man mindestens eine aufgabe gemerkt hat -->
+        <button id="cta-bar" onclick="openContactForm()">
+            <span class="cta-count" id="cta-count">0</span>
+            <span class="cta-label">Matches bestätigen</span>
+            <span>→</span>
+        </button>
+
+        <!-- die zwei runden knoepfe -->
+        <div class="controls">
+            <button class="btn-round btn-nope" id="btn-nope">✕</button>
+            <button class="btn-round btn-like" id="btn-like">♥</button>
+        </div>
+
+        <!-- die detailansicht -->
+        <div id="detail-view">
+            <button class="detail-close" id="detail-close">✕</button>
+            <div class="detail-header">
+                <img id="detail-img" src="" class="card-image" alt="">
+            </div>
+            <div class="detail-content">
+                <div id="detail-badge" class="badge"></div>
+                <h2 id="detail-title" class="card-title" style="margin-top: 15px;"></h2>
+                <p id="detail-desc" style="line-height: 1.6;"></p>
+                <button id="detail-cta" class="detail-btn">
+                    <span>♥</span> Ich hab Interesse!
+                </button>
+            </div>
+        </div>
+
+        <!-- das kontaktformular -->
+        <div id="contact-form">
+            <div class="form-header">
+                <button class="form-close-btn" id="form-close-btn">✕</button>
+                <h2>Interesse bestätigen</h2>
+            </div>
+            <div class="form-scroll" id="form-scroll">
+                <p class="liked-tasks-intro">Du hast dich für folgende Aufgaben interessiert:</p>
+                <div id="liked-tasks-chips"></div>
+                <p class="form-bridge-text">Perfekt! Wie können wir dich erreichen, um es gemeinsam anzupacken?</p>
+
+                <div class="form-divider"></div>
+
+                <div class="field-wrap">
+                    <label for="field-name">Dein Name *</label>
+                    <input type="text" id="field-name" placeholder="Vor- und Nachname" autocomplete="name">
+                </div>
+                <div class="field-wrap">
+                    <label for="field-email">Deine E-Mail-Adresse *</label>
+                    <input type="email" id="field-email" placeholder="name@beispiel.de" autocomplete="email">
+                </div>
+
+                <div class="gdpr-box">
+                    <input type="checkbox" id="field-gdpr">
+                    <label for="field-gdpr">Mit Setzen des Häkchens im nebenstehenden Kontrollkästchen erklärst du dich einverstanden, dass die von dir angegebenen Daten elektronisch erhoben und gespeichert werden. Deine Daten werden dabei nur zu streng zweckgebundener Bearbeitung und zur Beantwortung deiner Anfrage genutzt. Diese Einwilligung kannst du jederzeit durch Nachricht an uns widerrufen. Im Falle des Widerrufs, werden deine Daten umgehend gelöscht. Weitere Informationen entnimmst du bitte unserer <a href="https://www.vielbunt.org/datenschutzerklaerung/" target="_blank" rel="noopener">Datenschutzerklärung</a>.</label>
+                </div>
+
+                <div id="form-error-msg"></div>
+                <button id="btn-form-submit">Absenden</button>
+            </div>
+
+            <!-- der danke screen, ersetzt das formular nachdem man abgeschickt hat -->
+            <div id="form-success">
+                <div class="success-icon-big">🎉</div>
+                <h3>Vielen Dank!</h3>
+                <p>Wir haben deine Nachricht erhalten und melden uns bald bei dir.</p>
+                <button class="btn-success-back" id="btn-form-back">Zurück zur App</button>
+            </div>
+        </div>
+
+        <!-- der endscreen wenn man durch ist -->
+        <div id="end-screen" class="overlay">
+            <div class="logo-end" id="logo-container-end"></div>
+            <h1>Du hast alle Aufgaben gesehen!</h1>
+            <p id="end-subtext"></p>
+            <button class="btn-white" id="end-contact-btn" onclick="openContactForm()" style="display:none;">Matches bestätigen →</button>
+            <button class="btn-white-outline" id="btn-restart">Von vorne beginnen</button>
+        </div>
+
+    </div>
+
+    <script>
+        const CSV_URL     = 'https://docs.google.com/spreadsheets/d/1oJRHqbQJmwgTT4_zT-ZI87enM7bg99zCPqt8ngh-ASU/export?format=csv&gid=0';
+        const CSV_URL_ALT = 'https://docs.google.com/spreadsheets/d/1oJRHqbQJmwgTT4_zT-ZI87enM7bg99zCPqt8ngh-ASU/pub?output=csv';
+
+        // pfad zum PHP mailskript, muss im selben ordern wie diese datei liegen
+        const MAIL_ENDPOINT = 'mitmatch-mail.php';
+
+        const LOGO_SVG = `
+            <svg viewBox="0 0 658 432" xmlns="http://www.w3.org/2000/svg" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2;">
+                <g transform="matrix(1,0,0,1,-1.126628,0)">
+                    <g id="vielbunt_logo_full_RGB" transform="matrix(1,0,0,1,1.126628,0)">
+                        <g id="text" transform="matrix(3.180582,0,0,2.937619,-1873.83933,-139.37582)">
+                            <g transform="matrix(45.664868,0,0,49.4417,611.7539,168.551628)"><path d="M0.404,-0.495L0.279,-0.215L0.154,-0.495L0.012,-0.495L0.257,0.012L0.302,0.012L0.547,-0.495L0.404,-0.495Z" fill="white"/></g>
+                            <g transform="matrix(45.664868,0,0,49.4417,635.453966,168.551628)"><path d="M0.134,-0.592C0.182,-0.592 0.221,-0.628 0.221,-0.675C0.221,-0.723 0.182,-0.759 0.134,-0.759C0.086,-0.759 0.048,-0.723 0.048,-0.675C0.048,-0.628 0.086,-0.592 0.134,-0.592ZM0.067,-0L0.202,-0L0.202,-0.495L0.067,-0.495L0.067,-0Z" fill="white"/></g>
+                            <g transform="matrix(45.664868,0,0,49.4417,645.454573,168.551628)"><path d="M0.531,-0.276C0.531,-0.404 0.437,-0.506 0.298,-0.506C0.152,-0.506 0.039,-0.393 0.039,-0.247C0.039,-0.101 0.153,0.012 0.31,0.012C0.386,0.012 0.452,-0.015 0.508,-0.062L0.452,-0.154C0.412,-0.123 0.368,-0.104 0.314,-0.104C0.242,-0.104 0.191,-0.139 0.175,-0.202L0.522,-0.202C0.526,-0.219 0.531,-0.248 0.531,-0.276ZM0.293,-0.397C0.35,-0.397 0.399,-0.36 0.4,-0.297L0.175,-0.297C0.19,-0.359 0.236,-0.397 0.293,-0.397Z" fill="white"/></g>
+                            <g transform="matrix(45.664868,0,0,49.4417,669.611288,168.551628)"><rect x="0.067" y="-0.75" width="0.135" height="0.75" fill="white"/></g>
+                            <g transform="matrix(45.664868,0,0,49.4417,679.611894,168.551628)"><path d="M0.35,-0.506C0.288,-0.506 0.237,-0.485 0.202,-0.447L0.202,-0.75L0.067,-0.75L0.067,-0L0.191,-0L0.191,-0.061C0.225,-0.015 0.282,0.012 0.35,0.012C0.49,0.012 0.59,-0.098 0.59,-0.247C0.59,-0.396 0.49,-0.506 0.35,-0.506ZM0.325,-0.111C0.263,-0.111 0.2,-0.152 0.2,-0.247C0.2,-0.341 0.262,-0.384 0.325,-0.384C0.395,-0.384 0.453,-0.332 0.453,-0.248C0.453,-0.164 0.396,-0.111 0.325,-0.111Z" fill="white"/></g>
+                            <g transform="matrix(45.664868,0,0,49.4417,706.051852,168.551628)"><path d="M0.291,0.012C0.42,0.012 0.518,-0.078 0.518,-0.218L0.518,-0.495L0.383,-0.495L0.383,-0.207C0.383,-0.149 0.342,-0.112 0.291,-0.112C0.238,-0.112 0.197,-0.149 0.197,-0.207L0.197,-0.495L0.062,-0.495L0.062,-0.218C0.062,-0.078 0.16,0.012 0.291,0.012Z" fill="white"/></g>
+                            <g transform="matrix(45.664868,0,0,49.4417,730.254232,168.551628)"><path d="M0.336,-0.506C0.275,-0.506 0.225,-0.484 0.191,-0.45L0.191,-0.495L0.067,-0.495L0.067,-0L0.202,-0L0.202,-0.289C0.202,-0.346 0.241,-0.385 0.296,-0.385C0.351,-0.385 0.388,-0.346 0.388,-0.289L0.388,-0L0.522,-0L0.522,-0.307C0.522,-0.426 0.452,-0.506 0.336,-0.506Z" fill="white"/></g>
+                            <g transform="matrix(45.664868,0,0,49.4417,755.141585,168.551628)"><path d="M0.321,-0.109C0.259,-0.109 0.229,-0.129 0.229,-0.186L0.229,-0.381L0.369,-0.381L0.369,-0.495L0.229,-0.495L0.229,-0.62L0.094,-0.62L0.094,-0.495L0.016,-0.495L0.016,-0.381L0.094,-0.381L0.094,-0.174C0.094,-0.047 0.17,0.012 0.292,0.012C0.327,0.012 0.357,0.007 0.385,-0L0.385,-0.113C0.359,-0.111 0.337,-0.109 0.321,-0.109Z" fill="white"/></g>
+                        </g>
+                        <g id="rainbow" transform="matrix(1,0,0,1,-85.900506,-28.731022)">
+                            <path d="M0,-5.832C0,-14.223 -6.685,-21.029 -14.925,-21.029C-23.168,-21.029 -29.852,-14.223 -29.852,-5.832L-29.852,26.791L0,26.791L0,-5.832Z" transform="matrix(1.386102,0,0,1.386102,542.493836,201.828884)" fill="white"/>
+                            <path d="M0,-29.63C0,-38.023 -6.686,-44.829 -14.926,-44.829C-23.17,-44.829 -29.853,-38.023 -29.853,-29.63L-29.853,28.639L0,28.639L0,-29.63Z" transform="matrix(1.386102,0,0,1.386102,488.855225,199.267897)" fill="white"/>
+                            <path d="M0,-53.796C0,-62.189 -6.684,-68.995 -14.925,-68.995C-23.166,-68.995 -29.851,-62.189 -29.851,-53.796L-29.851,30.451L0,30.451L0,-53.796Z" transform="matrix(1.386102,0,0,1.386102,435.407268,196.756314)" fill="white"/>
+                            <path d="M0,-29.63C0,-38.023 -6.686,-44.829 -14.926,-44.829C-23.17,-44.829 -29.853,-38.023 -29.853,-29.63L-29.853,28.639L0,28.639L0,-29.63Z" transform="matrix(1.386102,0,0,1.386102,381.830496,199.267897)" fill="white"/>
+                            <path d="M0,-5.832C0,-14.223 -6.685,-21.029 -14.925,-21.029C-23.168,-21.029 -29.852,-14.223 -29.852,-5.832L-29.852,26.791L0,26.791L0,-5.832Z" transform="matrix(1.386102,0,0,1.386102,328.190498,201.828884)" fill="white"/>
+                        </g>
+                    </g>
+                </g>
+            </svg>
+        `;
+
+        let tasks      = [];
+        let currentIdx = 0;
+        let likedTasks = [];
+        let toastTimer = null;
+        let currentDetailData = null;
+
+        // daten laden
+
+        async function init() {
+            const loadingEl = document.getElementById('loading');
+            try {
+                let response = await fetch(CSV_URL);
+                if (!response.ok) response = await fetch(CSV_URL_ALT);
+                if (!response.ok) throw new Error('CSV konnte nicht geladen werden.');
+
+                const csvText = await response.text();
+                tasks = parseCSV(csvText);
+                if (tasks.length === 0) throw new Error('Keine Daten in der CSV gefunden.');
+
+                shuffle(tasks);
+                renderCards();
+                loadingEl.style.display = 'none';
+                document.getElementById('logo-container-end').innerHTML = LOGO_SVG;
+            } catch (err) {
+                console.error(err);
+                loadingEl.innerHTML = `
+                    <div class="error-msg">
+                        <h3>Verbindung fehlgeschlagen</h3>
+                        <p style="font-size: 0.9rem; margin: 10px 0;">
+                            Der Browser blockiert den Zugriff auf das Google Sheet (CORS-Sicherheitsregel).
+                        </p>
+                        <p style="font-size: 0.8rem; opacity: 0.8; margin-bottom: 20px;">
+                            Tipp: Öffne die Datei über einen lokalen Web-Server oder lade die Seite neu.
+                        </p>
+                        <button style="background:var(--magenta);color:white;border:none;padding:12px 28px;border-radius:30px;font-weight:700;cursor:pointer;" onclick="location.reload()">Erneut versuchen</button>
+                    </div>
+                `;
+            }
+        }
+
+        function parseCSV(text) {
+            const lines = text.split(/\r?\n/);
+            const data  = [];
+            for (let i = 1; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (!line) continue;
+                const row = [];
+                let inQuotes = false, current = '';
+                for (let j = 0; j < line.length; j++) {
+                    const char = line[j], next = line[j + 1];
+                    if (char === '"' && inQuotes && next === '"') { current += '"'; j++; }
+                    else if (char === '"') { inQuotes = !inQuotes; }
+                    else if (char === ',' && !inQuotes) { row.push(current.trim()); current = ''; }
+                    else { current += char; }
+                }
+                row.push(current.trim());
+                if (row.length >= 5) {
+                    data.push({
+                        img:   row[0].replace(/^"|"$/g, ''),
+                        title: row[1].replace(/^"|"$/g, ''),
+                        group: row[2].replace(/^"|"$/g, ''),
+                        desc:  row[3].replace(/^"|"$/g, ''),
+                        email: row[4].replace(/^"|"$/g, '')
+                    });
+                }
+            }
+            return data;
+        }
+
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        // karten rendern
+
+        const stack = document.getElementById('card-stack');
+
+        function renderCards() {
+            stack.innerHTML = '';
+            const end = Math.min(currentIdx + 3, tasks.length);
+            for (let i = currentIdx; i < end; i++) {
+                const card = createCard(tasks[i], i === currentIdx);
+                // karten weiter oben im stapel kriegen einen hoeheren z-index
+                card.style.zIndex = 10 + (end - 1 - i);
+                stack.prepend(card);
+            }
+        }
+
+        function createCard(data, isTop) {
+            const card = document.createElement('div');
+            card.className = 'card';
+
+            const imageWrap = document.createElement('div');
+            imageWrap.className = 'card-image-wrap';
+            imageWrap.innerHTML = `
+                <a href="https://www.vielbunt.org" class="logo-overlay" title="vielbunt.org" onclick="event.stopPropagation()">${LOGO_SVG}</a>
+                <img src="${data.img}" class="card-image" draggable="false" onerror="this.src='https://via.placeholder.com/600x900?text=Bild+fehlt'">
+                <div class="swipe-label label-like">♥</div>
+                <div class="swipe-label label-nope">✕</div>
+            `;
+
+            const info = document.createElement('div');
+            info.className = 'card-info';
+
+            const textWrap = document.createElement('div');
+            const title = document.createElement('h2');
+            title.className = 'card-title';
+            title.textContent = data.title;
+            const desc = document.createElement('p');
+            desc.className = 'card-desc';
+            desc.textContent = data.desc;
+            textWrap.appendChild(title);
+            textWrap.appendChild(desc);
+
+            const badge = document.createElement('div');
+            badge.className = 'badge';
+            badge.textContent = data.group;
+
+            info.appendChild(textWrap);
+            info.appendChild(badge);
+            card.appendChild(imageWrap);
+            card.appendChild(info);
+
+            if (isTop) initSwipe(card);
+            card.addEventListener('click', (e) => {
+                if (!card.dataset.swiping) openDetail(data);
+            });
+            return card;
+        }
+
+        // swipe mechanik
+
+        function initSwipe(card) {
+            let startX, startY, moveX, moveY;
+            const likeLabel = card.querySelector('.label-like');
+            const nopeLabel = card.querySelector('.label-nope');
+
+            const onStart = (e) => {
+                const touch = e.type === 'touchstart' ? e.touches[0] : e;
+                startX = touch.clientX;
+                startY = touch.clientY;
+                card.style.transition = 'none';
+                card.dataset.swiping = '';
+            };
+
+            const onMove = (e) => {
+                if (!startX) return;
+                const touch = e.type === 'touchmove' ? e.touches[0] : e;
+                moveX = touch.clientX - startX;
+                moveY = touch.clientY - startY;
+                if (Math.abs(moveX) > 10 || Math.abs(moveY) > 10) card.dataset.swiping = 'true';
+                const rotation = moveX / 20;
+                card.style.transform = `translate(${moveX}px, ${moveY}px) rotate(${rotation}deg)`;
+                if (moveX > 0) {
+                    likeLabel.style.opacity = Math.min(moveX / 80, 1);
+                    nopeLabel.style.opacity = 0;
+                } else {
+                    nopeLabel.style.opacity = Math.min(-moveX / 80, 1);
+                    likeLabel.style.opacity = 0;
+                }
+            };
+
+            const onEnd = () => {
+                if (!startX) return;
+                card.style.transition = 'transform 0.4s ease, opacity 0.4s ease';
+                if      (moveX >  80) swipeRight(card);
+                else if (moveX < -80) swipeLeft(card);
+                else if (moveY < -60) { openDetail(tasks[currentIdx]); resetCard(); }
+                else                  resetCard();
+                startX = null;
+                setTimeout(() => delete card.dataset.swiping, 50);
+            };
+
+            function resetCard() {
+                card.style.transform = '';
+                likeLabel.style.opacity = 0;
+                nopeLabel.style.opacity = 0;
+            }
+
+            card.addEventListener('touchstart', onStart);
+            window.addEventListener('touchmove', onMove);
+            window.addEventListener('touchend', onEnd);
+            card.addEventListener('mousedown', onStart);
+            window.addEventListener('mousemove', onMove);
+            window.addEventListener('mouseup', onEnd);
+        }
+
+        function swipeRight(card) {
+            card.style.transform = 'translate(150%, 0) rotate(30deg)';
+            card.style.opacity   = '0';
+            addToLiked(tasks[currentIdx]);
+            setTimeout(nextCard, 400);
+        }
+
+        function swipeLeft(card) {
+            card.style.transform = 'translate(-150%, 0) rotate(-30deg)';
+            card.style.opacity   = '0';
+            setTimeout(nextCard, 200);
+        }
+
+        function nextCard() {
+            currentIdx++;
+            if (currentIdx >= tasks.length) {
+                showEndScreen();
+            } else {
+                renderCards();
+            }
+        }
+
+        // gemerkte aufgaben
+
+        function addToLiked(data) {
+            if (!likedTasks.some(t => t.title === data.title)) {
+                likedTasks.push(data);
+            }
+            showToast('♥ Gemerkt!');
+            updateCtaBar();
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+        }
+
+        function updateCtaBar() {
+            const bar   = document.getElementById('cta-bar');
+            const count = document.getElementById('cta-count');
+            if (likedTasks.length > 0) {
+                bar.classList.add('visible');
+                count.textContent = likedTasks.length;
+            } else {
+                bar.classList.remove('visible');
+            }
+        }
+
+        // detailansicht
+
+        function openDetail(data) {
+            currentDetailData = data;
+            document.getElementById('detail-img').src          = data.img;
+            document.getElementById('detail-title').textContent = data.title;
+            document.getElementById('detail-desc').textContent  = data.desc;
+            document.getElementById('detail-badge').textContent = data.group;
+
+            const cta = document.getElementById('detail-cta');
+            const alreadyLiked = likedTasks.some(t => t.title === data.title);
+            if (alreadyLiked) {
+                cta.innerHTML  = '<span>✓</span> Bereits gemerkt';
+                cta.classList.add('liked');
+                cta.onclick = null;
+            } else {
+                cta.innerHTML  = '<span>♥</span> Ich hab Interesse!';
+                cta.classList.remove('liked');
+                cta.onclick = () => likeFromDetail(data);
+            }
+
+            document.getElementById('detail-view').classList.add('open');
+        }
+
+        function likeFromDetail(data) {
+            document.getElementById('detail-view').classList.remove('open');
+            addToLiked(data);
+            const topCard = stack.lastElementChild;
+            if (topCard) {
+                topCard.style.transition = 'transform 0.4s ease, opacity 0.4s ease';
+                topCard.style.transform  = 'translate(150%, 0) rotate(20deg)';
+                topCard.style.opacity    = '0';
+            }
+            setTimeout(nextCard, 400);
+        }
+
+        document.getElementById('detail-close').onclick = () => {
+            document.getElementById('detail-view').classList.remove('open');
+        };
+
+        // endscreen
+
+        function showEndScreen() {
+            const screen     = document.getElementById('end-screen');
+            const subtext    = document.getElementById('end-subtext');
+            const contactBtn = document.getElementById('end-contact-btn');
+
+            if (likedTasks.length > 0) {
+                const n = likedTasks.length;
+                subtext.innerHTML = `Du hast ${n} Aufgabe${n > 1 ? 'n' : ''} gemerkt. Lass uns wissen, wie wir dich erreichen können!`;
+                contactBtn.style.display = 'block';
+            } else {
+                subtext.innerHTML = 'Hast du eigene Ideen? Schreib uns:<br><a href="mailto:info@vielbunt.org">info@vielbunt.org</a>';
+                contactBtn.style.display = 'none';
+            }
+
+            screen.classList.add('visible');
+        }
+
+        document.getElementById('btn-restart').onclick = () => {
+            currentIdx = 0;
+            likedTasks = [];
+            updateCtaBar();
+            shuffle(tasks);
+            renderCards();
+            document.getElementById('end-screen').classList.remove('visible');
+        };
+
+        // kontaktfromular
+
+        function openContactForm() {
+            // die chips fuer die gemerkten aufgaben bauen
+            const chips = document.getElementById('liked-tasks-chips');
+            chips.innerHTML = '';
+            likedTasks.forEach(task => {
+                const chip = document.createElement('div');
+                chip.className   = 'task-chip';
+                chip.textContent = task.title;
+                chips.appendChild(chip);
+            });
+
+            // formular wieder leer machen
+            document.getElementById('field-name').value    = '';
+            document.getElementById('field-email').value   = '';
+            document.getElementById('field-gdpr').checked  = false;
+            document.getElementById('form-error-msg').style.display = 'none';
+            document.getElementById('btn-form-submit').disabled     = false;
+            document.getElementById('btn-form-submit').textContent  = 'Absenden';
+            document.getElementById('form-scroll').style.display   = '';
+            document.getElementById('form-success').classList.remove('visible');
+
+            document.getElementById('contact-form').classList.add('open');
+        }
+
+        function closeContactForm() {
+            document.getElementById('contact-form').classList.remove('open');
+        }
+
+        document.getElementById('form-close-btn').onclick = closeContactForm;
+        document.getElementById('btn-form-back').onclick  = closeContactForm;
+
+        document.getElementById('btn-form-submit').addEventListener('click', async () => {
+            const name  = document.getElementById('field-name').value.trim();
+            const email = document.getElementById('field-email').value.trim();
+            const gdpr  = document.getElementById('field-gdpr').checked;
+            const errorEl  = document.getElementById('form-error-msg');
+            const submitBtn = document.getElementById('btn-form-submit');
+
+            errorEl.style.display = 'none';
+
+            if (!name) {
+                errorEl.textContent   = 'Bitte gib deinen Namen ein.';
+                errorEl.style.display = 'block';
+                return;
+            }
+            if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                errorEl.textContent   = 'Bitte gib eine gültige E-Mail-Adresse ein.';
+                errorEl.style.display = 'block';
+                return;
+            }
+            if (!gdpr) {
+                errorEl.textContent   = 'Bitte stimme der Datenschutzerklärung zu.';
+                errorEl.style.display = 'block';
+                return;
+            }
+
+            submitBtn.disabled    = true;
+            submitBtn.textContent = 'Wird gesendet…';
+
+            try {
+                const response = await fetch(MAIL_ENDPOINT, {
+                    method:  'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body:    JSON.stringify({
+                        name,
+                        email,
+                        tasks: likedTasks.map(t => t.title)
+                    })
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    document.getElementById('form-scroll').style.display = 'none';
+                    document.getElementById('form-success').classList.add('visible');
+                } else {
+                    errorEl.textContent   = result.error || 'Fehler beim Senden. Bitte versuche es später erneut.';
+                    errorEl.style.display = 'block';
+                    submitBtn.disabled    = false;
+                    submitBtn.textContent = 'Absenden';
+                }
+            } catch (err) {
+                errorEl.textContent   = 'Verbindungsfehler. Bitte überprüfe deine Internetverbindung.';
+                errorEl.style.display = 'block';
+                submitBtn.disabled    = false;
+                submitBtn.textContent = 'Absenden';
+            }
+        });
+
+        // die button handler
+
+        document.getElementById('btn-nope').onclick = () => {
+            const topCard = stack.lastElementChild;
+            if (topCard) swipeLeft(topCard);
+        };
+
+        document.getElementById('btn-like').onclick = () => {
+            const topCard = stack.lastElementChild;
+            if (topCard) swipeRight(topCard);
+        };
+
+        // intro beim ersten besuch
+        // das merken wir uns nur lokal im browser ueber localStorage. da geht also
+        // nichts an irgendeinen server raus, keine cookies, kein tracking versprochne.
+        const INTRO_KEY = 'mitmatch_intro_seen';
+
+        function introAlreadySeen() {
+            try { return localStorage.getItem(INTRO_KEY) === '1'; }
+            catch (e) { return false; }
+        }
+
+        function maybeShowIntro() {
+            if (introAlreadySeen()) return;
+            document.getElementById('intro-logo').innerHTML = LOGO_SVG;
+            document.getElementById('intro-screen').classList.add('visible');
+        }
+
+        document.getElementById('intro-start').onclick = () => {
+            try { localStorage.setItem(INTRO_KEY, '1'); } catch (e) {}
+            document.getElementById('intro-screen').classList.remove('visible');
+        };
+
+        // los gehts
+
+        maybeShowIntro();
+        init();
+    </script>
+</body>
+</html>
