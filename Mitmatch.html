@@ -913,38 +913,92 @@
         let likedTasks = [];
         let toastTimer = null;
         let currentDetailData = null;
+        let swipe      = null;   // aktueller wisch-zustand, siehe initSwipe / swipeMove / swipeEnd
+
+        // schluessel fuers lokale zwischenspeichern vom CSV. rein lokal, gleiche idee wie beim intro.
+        const CSV_CACHE_KEY = 'mitmatch_csv_cache';
+
+        // schickt die vielbunt-bilder ueber das jetpack/photon cdn (i0.wp.com). das liefert webp
+        // statt jpeg, skaliert auf die wirklich gebrauchte breite runter und setzt anstaendige
+        // cache-header. fremde urls oder den platzhalter laesst es einfach in ruhe.
+        function cdnImage(url) {
+            const m = /^https?:\/\/(?:www\.)?vielbunt\.org\/(.+)$/i.exec(url || '');
+            return m ? `https://i0.wp.com/www.vielbunt.org/${m[1]}?w=860&quality=75` : url;
+        }
+
+        function loadCachedCSV() {
+            try { return localStorage.getItem(CSV_CACHE_KEY); } catch (e) { return null; }
+        }
+        function saveCachedCSV(text) {
+            try { localStorage.setItem(CSV_CACHE_KEY, text); } catch (e) {}
+        }
 
         // daten laden
 
         async function init() {
             const loadingEl = document.getElementById('loading');
+            // das logo fuer den endscreen schonmal setzen, egal welchen weg wir gleich gehen
+            document.getElementById('logo-container-end').innerHTML = LOGO_SVG;
+
+            // 1) haben wir das CSV vom letzten besuch noch im cache? dann sofort damit rendern,
+            //    damit wiederkehrer nicht auf den google-abruf warten muessen (kein spinner).
+            let shownFromCache = false;
+            const cached = loadCachedCSV();
+            if (cached) {
+                const cachedTasks = parseCSV(cached);
+                if (cachedTasks.length > 0) {
+                    tasks = cachedTasks;
+                    orderTasks();
+                    renderCards();
+                    loadingEl.style.display = 'none';
+                    shownFromCache = true;
+                }
+            }
+
+            // 2) immer frisch nachladen. fuer wiederkehrer laeuft das im hintergrund weiter,
+            //    fuer erstbesucher ist es der ganz normale ladeweg mit spinner.
             try {
                 let response = await fetch(CSV_URL);
                 if (!response.ok) response = await fetch(CSV_URL_ALT);
                 if (!response.ok) throw new Error('CSV konnte nicht geladen werden.');
 
                 const csvText = await response.text();
-                tasks = parseCSV(csvText);
-                if (tasks.length === 0) throw new Error('Keine Daten in der CSV gefunden.');
+                const freshTasks = parseCSV(csvText);
+                if (freshTasks.length === 0) throw new Error('Keine Daten in der CSV gefunden.');
 
-                orderTasks();
-                renderCards();
-                loadingEl.style.display = 'none';
-                document.getElementById('logo-container-end').innerHTML = LOGO_SVG;
+                saveCachedCSV(csvText);
+
+                // hat sich am CSV ueberhaupt was geaendert? wenn nicht, lassen wir den schon
+                // aus dem cache gezeigten stapel einfach stehen, sonst wuerde er grundlos neu
+                // durchgemischt und die erste karte wuerde nach dem laden umspringen.
+                const dataChanged = csvText !== cached;
+                // und die frischen daten nur holen, wenn noch gar nicht gewischt wurde, sonst
+                // springt einem der stapel mitten im tun unter den fingern weg.
+                const unberuehrt = !swipe && currentIdx === 0 && likedTasks.length === 0
+                    && !document.getElementById('end-screen').classList.contains('visible');
+                if (!shownFromCache || (unberuehrt && dataChanged)) {
+                    tasks = freshTasks;
+                    orderTasks();
+                    renderCards();
+                    loadingEl.style.display = 'none';
+                }
             } catch (err) {
                 console.error(err);
-                loadingEl.innerHTML = `
-                    <div class="error-msg">
-                        <h3>Verbindung fehlgeschlagen</h3>
-                        <p style="font-size: 0.9rem; margin: 10px 0;">
-                            Der Browser blockiert den Zugriff auf das Google Sheet (CORS-Sicherheitsregel).
-                        </p>
-                        <p style="font-size: 0.8rem; opacity: 0.8; margin-bottom: 20px;">
-                            Tipp: Öffne die Datei über einen lokalen Web-Server oder lade die Seite neu.
-                        </p>
-                        <button style="background:var(--magenta);color:white;border:none;padding:12px 28px;border-radius:30px;font-weight:700;cursor:pointer;" onclick="location.reload()">Erneut versuchen</button>
-                    </div>
-                `;
+                // zeigen wir schon was aus dem cache, bleiben wir einfach dabei und schlucken den fehler.
+                if (!shownFromCache) {
+                    loadingEl.innerHTML = `
+                        <div class="error-msg">
+                            <h3>Verbindung fehlgeschlagen</h3>
+                            <p style="font-size: 0.9rem; margin: 10px 0;">
+                                Der Browser blockiert den Zugriff auf das Google Sheet (CORS-Sicherheitsregel).
+                            </p>
+                            <p style="font-size: 0.8rem; opacity: 0.8; margin-bottom: 20px;">
+                                Tipp: Öffne die Datei über einen lokalen Web-Server oder lade die Seite neu.
+                            </p>
+                            <button style="background:var(--magenta);color:white;border:none;padding:12px 28px;border-radius:30px;font-weight:700;cursor:pointer;" onclick="location.reload()">Erneut versuchen</button>
+                        </div>
+                    `;
+                }
             }
         }
 
@@ -1048,9 +1102,14 @@
 
             const imageWrap = document.createElement('div');
             imageWrap.className = 'card-image-wrap';
+            // erst ueber das cdn versuchen (webp, kleiner). klappt das nicht, faellt onerror auf
+            // das original zurueck, und erst wenn auch das streikt kommt der platzhalter.
+            const imgPrimary  = cdnImage(data.img);
+            const imgFallback = imgPrimary !== data.img ? data.img : '';
             imageWrap.innerHTML = `
                 <a href="https://www.vielbunt.org" class="logo-overlay" title="vielbunt.org" onclick="event.stopPropagation()">${LOGO_SVG}</a>
-                <img src="${data.img}" class="card-image" draggable="false" onerror="this.src='https://via.placeholder.com/600x900?text=Bild+fehlt'">
+                <img src="${imgPrimary}" data-fallback="${imgFallback}" class="card-image" draggable="false" decoding="async"
+                     onerror="if(this.dataset.fallback){this.src=this.dataset.fallback;this.removeAttribute('data-fallback');}else{this.onerror=null;this.src='https://via.placeholder.com/600x900?text=Bild+fehlt';}">
                 <div class="swipe-label label-like">♥</div>
                 <div class="swipe-label label-nope">✕</div>
             `;
@@ -1085,61 +1144,74 @@
         }
 
         // swipe mechanik
+        //
+        // wichtig: die move/end-listener haengen EINMAL global am window, nicht pro karte.
+        // frueher hat initSwipe bei jeder neuen oberen karte frische window-listener angehaengt,
+        // die nie wieder entfernt wurden. die summierten sich ueber eine session und machten das
+        // wischen mit der zeit zaeh. jetzt teilen sich alle einen zustand: die variable swipe.
 
         function initSwipe(card) {
-            let startX, startY, moveX, moveY;
-            const likeLabel = card.querySelector('.label-like');
-            const nopeLabel = card.querySelector('.label-nope');
-
-            const onStart = (e) => {
-                const touch = e.type === 'touchstart' ? e.touches[0] : e;
-                startX = touch.clientX;
-                startY = touch.clientY;
-                card.style.transition = 'none';
-                card.dataset.swiping = '';
-            };
-
-            const onMove = (e) => {
-                if (!startX) return;
-                const touch = e.type === 'touchmove' ? e.touches[0] : e;
-                moveX = touch.clientX - startX;
-                moveY = touch.clientY - startY;
-                if (Math.abs(moveX) > 10 || Math.abs(moveY) > 10) card.dataset.swiping = 'true';
-                const rotation = moveX / 20;
-                card.style.transform = `translate(${moveX}px, ${moveY}px) rotate(${rotation}deg)`;
-                if (moveX > 0) {
-                    likeLabel.style.opacity = Math.min(moveX / 80, 1);
-                    nopeLabel.style.opacity = 0;
-                } else {
-                    nopeLabel.style.opacity = Math.min(-moveX / 80, 1);
-                    likeLabel.style.opacity = 0;
-                }
-            };
-
-            const onEnd = () => {
-                if (!startX) return;
-                card.style.transition = 'transform 0.4s ease, opacity 0.4s ease';
-                if      (moveX >  80) swipeRight(card);
-                else if (moveX < -80) swipeLeft(card);
-                else if (moveY < -60) { openDetail(tasks[currentIdx]); resetCard(); }
-                else                  resetCard();
-                startX = null;
-                setTimeout(() => delete card.dataset.swiping, 50);
-            };
-
-            function resetCard() {
-                card.style.transform = '';
-                likeLabel.style.opacity = 0;
-                nopeLabel.style.opacity = 0;
-            }
-
-            card.addEventListener('touchstart', onStart);
-            window.addEventListener('touchmove', onMove);
-            window.addEventListener('touchend', onEnd);
-            card.addEventListener('mousedown', onStart);
-            window.addEventListener('mousemove', onMove);
-            window.addEventListener('mouseup', onEnd);
+            // nur die start-listener, und die haengen an der karte selbst, gehen also mit ihr weg
+            card.addEventListener('touchstart', (e) => swipeStart(e, card), { passive: true });
+            card.addEventListener('mousedown',  (e) => swipeStart(e, card));
         }
+
+        function swipeStart(e, card) {
+            const touch = e.type === 'touchstart' ? e.touches[0] : e;
+            swipe = {
+                card,
+                likeLabel: card.querySelector('.label-like'),
+                nopeLabel: card.querySelector('.label-nope'),
+                startX: touch.clientX,
+                startY: touch.clientY,
+                moveX: 0,
+                moveY: 0
+            };
+            card.style.transition = 'none';
+            card.dataset.swiping = '';
+        }
+
+        function swipeMove(e) {
+            if (!swipe) return;
+            const touch = e.type === 'touchmove' ? e.touches[0] : e;
+            swipe.moveX = touch.clientX - swipe.startX;
+            swipe.moveY = touch.clientY - swipe.startY;
+            if (Math.abs(swipe.moveX) > 10 || Math.abs(swipe.moveY) > 10) swipe.card.dataset.swiping = 'true';
+            const rotation = swipe.moveX / 20;
+            swipe.card.style.transform = `translate(${swipe.moveX}px, ${swipe.moveY}px) rotate(${rotation}deg)`;
+            if (swipe.moveX > 0) {
+                swipe.likeLabel.style.opacity = Math.min(swipe.moveX / 80, 1);
+                swipe.nopeLabel.style.opacity = 0;
+            } else {
+                swipe.nopeLabel.style.opacity = Math.min(-swipe.moveX / 80, 1);
+                swipe.likeLabel.style.opacity = 0;
+            }
+        }
+
+        function swipeEnd() {
+            if (!swipe) return;
+            const s = swipe;
+            swipe = null;            // erst den zustand loesen, dann handeln
+            s.card.style.transition = 'transform 0.4s ease, opacity 0.4s ease';
+            if      (s.moveX >  80) swipeRight(s.card);
+            else if (s.moveX < -80) swipeLeft(s.card);
+            else if (s.moveY < -60) { openDetail(tasks[currentIdx]); resetSwipeCard(s); }
+            else                    resetSwipeCard(s);
+            setTimeout(() => { delete s.card.dataset.swiping; }, 50);
+        }
+
+        function resetSwipeCard(s) {
+            s.card.style.transform = '';
+            s.likeLabel.style.opacity = 0;
+            s.nopeLabel.style.opacity = 0;
+        }
+
+        // die globalen listener, genau einmal beim laden registriert. touchmove ist passive,
+        // weil wir nie preventDefault rufen (die karte hat eh touch-action: none im css).
+        window.addEventListener('touchmove', swipeMove, { passive: true });
+        window.addEventListener('touchend',  swipeEnd);
+        window.addEventListener('mousemove', swipeMove);
+        window.addEventListener('mouseup',   swipeEnd);
 
         function swipeRight(card) {
             card.style.transform = 'translate(150%, 0) rotate(30deg)';

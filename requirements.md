@@ -190,7 +190,25 @@ Allgemein:
 - Backend: nur das schlanke `mitmatch-mail.php` neben der WordPress-Installation, das `wp_mail()` nutzt.
 - Responsive: auf Handys (so 320 bis 430px breit) muss es richtig gut laufen, am Desktop einfach zentriert.
 - Während das CSV lädt, dreht sich eine Ladeanimation (Spinner in #E6175F).
-- Fehlerbehandlung: wenn das CSV mal nicht lädt, kommt eine freundlich Fehlermeldung auf Deutsch.
-- localStorage wird ausschließlich fürs einmalige Intro benutzt (Schlüssel `mitmatch_intro_seen`, rein
-  lokal, kein Tracking). Den Fortschritt in der App selbst speichern wir nirgends. Neu anfangen geht also
-  einfach übers Neuladen der Seite oder den „Von vorne beginnen"-Button.
+- Fehlerbehandlung: wenn das CSV mal nicht lädt, kommt eine freundlich Fehlermeldung auf Deutsch. Liegt
+  noch ein gecachtes CSV vor, bleiben wir einfach bei dem und schlucken den Fehler still.
+- localStorage nutzen wir an zwei Stellen, beides rein lokal und ohne Tracking: einmal fürs einmalige
+  Intro (`mitmatch_intro_seen`) und einmal als Zwischenspeicher fürs CSV (`mitmatch_csv_cache`). Letzteres
+  ist ein simples stale-while-revalidate: beim Start zeigen wir sofort die zuletzt gespeicherten Aufgaben
+  (kein Spinner für Wiederkehrer) und laden parallel frisch nach. Geänderte Daten werden nur dann auf den
+  Schirm geholt, wenn man noch nicht angefangen hat zu wischen, und auch nur wenn sich wirklich was geändert
+  hat. Den Fortschritt in der App selbst speichern wir nirgends, neu anfangen geht übers Neuladen oder den
+  „Von vorne beginnen"-Button.
+
+## Performance / Ladezeit
+
+Ein paar Sachen sind bewusst auf Tempo getrimmt:
+
+- Bilder laufen über das Jetpack/Photon-CDN von WordPress (`i0.wp.com`) statt direkt vom Origin. Das liefert
+  WebP statt JPEG, skaliert auf die gebrauchte Breite (`?w=860&quality=75`) und bringt anständige
+  Cache-Header mit. Klappt das CDN mal nicht, fällt das Bild per onerror auf das Original zurück und erst
+  dann auf einen Platzhalter. Die `<img>` tragen `decoding="async"`.
+- Das CSV wird wie oben beschrieben lokal gecacht (stale-while-revalidate), damit Wiederkehrer nicht auf
+  den Google-Sheets-Abruf warten müssen.
+- Die Wisch-Listener (move/end) hängen genau einmal global am window und teilen sich einen Zustand, statt
+  bei jeder neuen Karte neue Listener anzuhängen. Touchmove ist passive, weil wir nie preventDefault rufen.
