@@ -545,6 +545,7 @@
             font-size: 0.95rem;
         }
 
+        /* der pinke haupt-button am ende. nach dem absenden ist das der weg raus zu vielbunt.org */
         .btn-success-back {
             background: var(--magenta);
             color: white;
@@ -554,6 +555,26 @@
             font-weight: 700;
             font-size: 0.95rem;
             font-family: 'Inter', sans-serif;
+            cursor: pointer;
+            display: block;            /* damit es auch als <a> sauber als button rendert */
+            text-align: center;
+            text-decoration: none;
+        }
+
+        /* der zweitrangige outline-button drunter, jetzt das "zurueck zur app" */
+        .btn-success-exit {
+            display: block;
+            margin-top: 12px;
+            background: transparent;
+            color: var(--magenta);
+            border: 2px solid rgba(230, 23, 95, 0.4);
+            padding: 12px 36px;
+            border-radius: 30px;
+            font-weight: 700;
+            font-size: 0.95rem;
+            font-family: 'Inter', sans-serif;
+            text-align: center;
+            text-decoration: none;
             cursor: pointer;
         }
 
@@ -605,6 +626,9 @@
             margin-top: 12px;
             width: 100%;
             max-width: 280px;
+            display: block;            /* damit es auch als <a> sauber als button rendert */
+            text-align: center;
+            text-decoration: none;
         }
 
         .logo-end {
@@ -860,7 +884,8 @@
                 <div class="success-icon-big">🎉</div>
                 <h3>Vielen Dank!</h3>
                 <p>Wir haben deine Nachricht erhalten und melden uns bald bei dir.</p>
-                <button class="btn-success-back" id="btn-form-back">Zurück zur App</button>
+                <a class="btn-success-back" href="https://www.vielbunt.org">Zurück zu vielbunt.org</a>
+                <button class="btn-success-exit" id="btn-form-back">Zurück zur App</button>
             </div>
         </div>
 
@@ -871,6 +896,7 @@
             <p id="end-subtext"></p>
             <button class="btn-white" id="end-contact-btn" onclick="openContactForm()" style="display:none;">Matches bestätigen →</button>
             <button class="btn-white-outline" id="btn-restart">Von vorne beginnen</button>
+            <a class="btn-white-outline" href="https://www.vielbunt.org">Zurück zu vielbunt.org</a>
         </div>
 
     </div>
