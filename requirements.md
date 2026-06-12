@@ -19,9 +19,18 @@ In der ersten Zeile vom CSV stehen die Spaltenüberschriften, danach komen dann 
 - Arbeitsgruppe: die zugehörige AG oder der Bereich
 - Aufgabenbeschreibung: so 1 bis 3 Sätze
 - Ansprechperson: eine Mailadresse
+- Prio?: meistens leer. Die Zahl da drin ist die Wunschposition. 1 heisst ganz vorne, 2 die zweite Stelle,
+  3 die dritte und so weiter, nach oben offen. Es gibt also keine feste Höchstzahl.
 
 Das CSV muss sauber geparst werden, also auch mit dem ganzen Anführungszeichen-Gedöns. Daten werden einmal
 beim Start geladen, dann wird die Reihenfolge zufällig gemischt (shuffle) und danach gehts Karte für Karte.
+
+Die Prio-Spalte hängt sich danach noch über das Mischen drüber: eine Aufgabe mit einer Zahl wird genau an
+die Stelle gesetzt, die ihrer Zahl entspricht (1 = erste Karte, 5 = fünfte Karte usw.). Der ganze Rest
+ohne Prio bleibt zufällig und füllt die Lücken auf. Ein paar Sonderfälle, damit nix kaputtgeht: stehen
+zwei Zeilen auf der gleichen Zahl, kriegt die erste den Platz und die nächste rutscht eine Position
+weiter. Eine Lücke (z.B. eine 1 und eine 4, aber nichts dazwischen) wird mit zufälligen Karten aufgefüllt.
+Und eine Zahl die größer ist als die Anzahl der Karten landet einfach ganz hinten.
 
 ## Layout und Bedienung (erstmal fürs Handy gedacht, soll aber auch am Desktop laufen)
 

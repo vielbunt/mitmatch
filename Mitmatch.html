@@ -927,7 +927,7 @@
                 tasks = parseCSV(csvText);
                 if (tasks.length === 0) throw new Error('Keine Daten in der CSV gefunden.');
 
-                shuffle(tasks);
+                orderTasks();
                 renderCards();
                 loadingEl.style.display = 'none';
                 document.getElementById('logo-container-end').innerHTML = LOGO_SVG;
@@ -970,7 +970,10 @@
                         title: row[1].replace(/^"|"$/g, ''),
                         group: row[2].replace(/^"|"$/g, ''),
                         desc:  row[3].replace(/^"|"$/g, ''),
-                        email: row[4].replace(/^"|"$/g, '')
+                        email: row[4].replace(/^"|"$/g, ''),
+                        // die Prio-Spalte (6. Spalte), meistens leer. eine 1 heisst ganz nach vorn,
+                        // eine 2 heisst an die zweite stelle. row[5] kann fehlen, drum das || ''
+                        prio:  (row[5] || '').replace(/^"|"$/g, '').trim()
                     });
                 }
             }
@@ -982,6 +985,46 @@
                 const j = Math.floor(Math.random() * (i + 1));
                 [array[i], array[j]] = [array[j], array[i]];
             }
+        }
+
+        // mischt die karten zufaellig und setzt danach die prio-faelle an ihren platz.
+        // die prio-zahl ist einfach die wunschposition: 1 = ganz vorne, 2 = zweite stelle,
+        // 3 = dritte und so weiter, nach oben offen. der ganze rest ohne prio bleibt zufaellig
+        // und fuellt die luecken auf. stehen zwei zeilen auf der gleichen zahl, kriegt die
+        // erste den platz und die naechste rutscht einen weiter. eine zahl die groesser ist
+        // als die anzahl der karten landet einfach ganz hinten.
+        function orderTasks() {
+            const prioritized = [];
+            const rest = [];
+            tasks.forEach(t => {
+                const n = parseInt(t.prio, 10);
+                if (Number.isInteger(n) && n >= 1) prioritized.push({ task: t, pos: n });
+                else rest.push(t);
+            });
+            shuffle(rest);
+
+            // kleinere zahlen zuerst, damit die sich ihren platz als erste schnappen
+            prioritized.sort((a, b) => a.pos - b.pos);
+
+            const L        = tasks.length;
+            const result   = new Array(L);
+            const occupied = new Array(L).fill(false);
+
+            prioritized.forEach(({ task, pos }) => {
+                let idx = Math.min(pos - 1, L - 1);      // wunschplatz, hoechstens die letzte stelle
+                while (idx < L && occupied[idx]) idx++;  // platz schon weg? einen weiter nach hinten
+                if (idx >= L) { idx = L - 1; while (idx >= 0 && occupied[idx]) idx--; } // notfalls von hinten
+                occupied[idx] = true;
+                result[idx]   = task;
+            });
+
+            // die zufaelligen karten fuellen alle noch freien plaetze der reihe nach auf
+            let r = 0;
+            for (let i = 0; i < L; i++) {
+                if (!result[i]) result[i] = rest[r++];
+            }
+
+            tasks = result;
         }
 
         // karten rendern
@@ -1212,7 +1255,7 @@
             currentIdx = 0;
             likedTasks = [];
             updateCtaBar();
-            shuffle(tasks);
+            orderTasks();
             renderCards();
             document.getElementById('end-screen').classList.remove('visible');
         };
