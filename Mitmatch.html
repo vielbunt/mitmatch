@@ -956,14 +956,16 @@
             homeLabel:   'Zurück zu csd-darmstadt.de',
             title:       'Mitmatch - CSD Darmstadt',
             intro:       'Finde deine Aufgabe beim CSD Darmstadt. Ganz einfach per Swipe.',
-            datenschutz: 'https://www.csd-darmstadt.de/datenschutzerklaerung/'
+            datenschutz: 'https://www.csd-darmstadt.de/datenschutzerklaerung/',
+            mail:        'info@csd-darmstadt.de'
         } : {
             logo:        LOGO_SVG,
             home:        'https://www.vielbunt.org',
             homeLabel:   'Zurück zu vielbunt.org',
             title:       'Mitmatch - vielbunt e.V.',
             intro:       'Finde dein passendes Ehrenamt bei vielbunt. Ganz einfach per Swipe.',
-            datenschutz: 'https://www.vielbunt.org/datenschutzerklaerung/'
+            datenschutz: 'https://www.vielbunt.org/datenschutzerklaerung/',
+            mail:        'info@vielbunt.org'
         };
 
         // links und texte im festen html auf die richtige variante umbiegen
@@ -1393,7 +1395,7 @@
                 subtext.innerHTML = `Du hast ${n} Aufgabe${n > 1 ? 'n' : ''} gemerkt. Lass uns wissen, wie wir dich erreichen können!`;
                 contactBtn.style.display = 'block';
             } else {
-                subtext.innerHTML = 'Hast du eigene Ideen? Schreib uns:<br><a href="mailto:info@vielbunt.org">info@vielbunt.org</a>';
+                subtext.innerHTML = `Hast du eigene Ideen? Schreib uns:<br><a href="mailto:${BRAND.mail}">${BRAND.mail}</a>`;
                 contactBtn.style.display = 'none';
             }
 
